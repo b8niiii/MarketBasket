@@ -1,0 +1,122 @@
+%% Springer Nature LaTeX template (sn-jnl) -- Algorithms for Massive Data final project
+%% Reuses the same preamble/toolchain as the NLP project so no new packages are needed.
+%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%                                                                 %%
+%% Please do not use \input{...} to include other tex files.       %%
+%% Submit your LaTeX manuscript as one .tex document.              %%
+%%                                                                 %%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\documentclass[pdflatex,sn-mathphys-num]{sn-jnl}% Math and Physical Sciences Numbered Reference Style
+
+%%%% Standard Packages
+\usepackage{graphicx}%
+\usepackage{multirow}%
+\usepackage{amsmath,amssymb,amsfonts}%
+\usepackage{amsthm}%
+\usepackage{mathrsfs}%
+\usepackage[title]{appendix}%
+\usepackage{xcolor}%
+\usepackage{textcomp}%
+\usepackage{booktabs}%
+%%%%
+
+\graphicspath{{figures/}}
+
+\theoremstyle{thmstyleone}%
+\newtheorem{theorem}{Theorem}%
+\newtheorem{proposition}[theorem]{Proposition}%
+\theoremstyle{thmstyletwo}%
+\newtheorem{example}{Example}%
+\newtheorem{remark}{Remark}%
+\theoremstyle{thmstylethree}%
+\newtheorem{definition}{Definition}%
+
+\raggedbottom
+
+\begin{document}
+
+\title[Frequent Itemset Mining on IMDb Cast Data]{Frequent Itemset Mining on IMDb Cast Data: A Comparison of Apriori, PCY, Multistage, Multihash, and SON}
+
+\author*{\fnm{Alessandro} \sur{Bottoni}}\email{alessandrobottoni.ab@gmail.com}
+% Student ID: XXXXXX -- MSc in Data Science for Economics, Universita degli Studi di Milano
+
+\abstract{This project applies frequent itemset mining to cast data from the IMDb ``Top 1000 Movies and TV Shows'' dataset, treating each movie as a basket and its four main actors as items, in order to discover actors that frequently co-occur in the same films. Building on the market-basket model, five classic algorithms were implemented  --- Apriori, PCY, Multistage, Multihash, and SON --- together with both the triangular-matrix and triples counting structures and a triple-mining extension. With a support threshold of $5$, all methods converge on the same three frequent actor pairs and a single frequent triple, confirming that the optimised variants preserve correctness while differing only in their candidate-pruning strategy.}
+
+\keywords{Frequent itemsets, market-basket analysis, Apriori, PCY, SON, association mining}
+
+\maketitle
+
+\section{Introduction}\label{sec:intro}
+
+This project applies frequent itemset mining to a movie dataset derived from IMDb, with the goal of discovering recurring co-occurrences among actors appearing in the same film. In this setting, each movie is treated as a basket and the actors associated with that movie are treated as items.
+
+The main objective of the project is not only to find frequent pairs and triples of actors, but also to implement several classic algorithms that address the same mining task under different computational constraints. For this reason, the notebook includes both baseline implementations and a distributed variant, allowing the analysis to cover correctness, reproducibility, and scalability at the same time.
+
+\section{Dataset and Data Organization}\label{sec:dataset}
+
+The dataset used in the notebook is the Kaggle dataset \emph{IMDb Dataset of Top 1000 Movies and TV Shows}, loaded from a compressed CSV file into a Pandas DataFrame. The original table contains movie-level metadata such as title, year, certificate, runtime, genre, rating, overview, director, and cast fields, but this project uses only the columns \texttt{Star1}, \texttt{Star2}, \texttt{Star3}, and \texttt{Star4} for the mining task. This choice is consistent with the market-basket formulation, because the task focuses on co-occurrence patterns among cast members rather than on numeric or textual metadata.
+
+Each row of the dataset is reorganized as a basket containing exactly four items, namely the four main stars of a movie. In practice, the notebook creates a Python list of lists from the \texttt{Star1}--\texttt{Star4} columns, so that every inner list represents one basket and each string inside that list represents one item. The resulting structure is simple, reproducible, and directly compatible with both the \texttt{TransactionEncoder} preprocessing step and the custom implementations of the mining algorithms.
+
+\section{Preprocessing}\label{sec:preprocessing}
+
+Before mining begins, the baskets are transformed into a one-hot encoded transactional matrix using \texttt{TransactionEncoder} from \texttt{mlxtend.preprocessing}. This step converts the list of movie casts into a Boolean matrix in which rows correspond to baskets and columns correspond to distinct actors, making support counting straightforward. The encoded DataFrame has $1000$ rows and $2709$ columns, meaning that the dataset contains $1000$ baskets and $2709$ distinct actor names across the four cast positions.
+
+This preprocessing stage serves the purpose of providing a clean transactional representation for computing singleton support with vectorized operations such as \texttt{df\_encoded.sum(axis=0)}. 
+
+\section{Algorithms and Implementations}\label{sec:algorithms}
+
+The notebook first implements Apriori as the baseline method. In Pass~1, singleton supports are counted from the one-hot matrix and actors with support below the threshold are discarded; with \texttt{min\_support}~$=5$, this yields $79$ frequent actors, which are then renumbered through an \texttt{item\_to\_id} mapping for later passes. In Pass~2, candidate pairs are counted among frequent items, and two alternative counting structures are implemented: the \emph{triples method}, with a dictionary keyed by item pairs, and the \emph{triangular-matrix method}, with a custom index function for compact one-dimensional storage. These two structures embody a space trade-off: the triangular matrix stores all $\binom{m}{2}$ pair counts in a single fixed-size one-dimensional array, which is efficient when most candidate pairs actually occur, whereas the triples method stores only the pairs that appear at least once, as $(i,j,\text{count})$ entries in a dictionary, which is preferable when co-occurrences are sparse. The rule of thumb is that the triangular matrix is more space-efficient when at least about one third of the $\binom{m}{2}$ possible pairs appear in some basket, and the triples method otherwise. With $79$ frequent actors and baskets of only four stars, the data falls clearly in the sparse regime, so the triples method is the more economical choice here; the triangular matrix is included to demonstrate the alternative layout.
+
+The notebook then implements PCY, which extends Apriori by hashing pairs into buckets during the first pass and replacing the bucket table with a bitmap before the second pass. In the implementation, \texttt{num\_buckets}~$=5000$, the pair hash is defined as $(i \cdot 131 + j \cdot 137) \bmod \texttt{num\_buckets}$, and the first bitmap contains $51$ frequent buckets under the same support threshold of $5$. The multipliers in every hash function are distinct prime numbers: using primes spreads pairs more uniformly across the buckets and avoids the systematic collisions that common factors between the multipliers and the bucket count would otherwise produce. The specific primes were chosen arbitrarily among small primes rather than tuned, and the procedure is insensitive to the exact choice --- re-running PCY, Multistage, and Multihash with the different prime sets reported below leaves the set of frequent pairs unchanged. After the pair-counting stage, the notebook also adds a third pass for counting triples, generating a candidate triple only when all three of its pairwise subsets are frequent, which follows the monotonicity principle.
+
+Two further optimizations are implemented to study improved pruning. The Multistage algorithm adds a second hash table on an additional pass, using a second hash function $(i \cdot 313 + j \cdot 317) \bmod \texttt{num\_buckets}$, and counts a pair only if it passes \emph{both} bitmap filters. The Multihash algorithm instead uses two half-sized hash tables in the first pass, with \texttt{num\_buckets}~$=2500$ and hash functions $(i \cdot 127 + j \cdot 149) \bmod \texttt{num\_buckets}$ and $(i \cdot 311 + j \cdot 401) \bmod \texttt{num\_buckets}$, so that a pair is counted on the second pass only if both hash positions are frequent. Each Multihash table uses half as many buckets as the single PCY table (\texttt{num\_buckets}~$=2500$ against $5000$), so the two tables together occupy the same total memory as PCY's one table. This remains effective because, as long as the average number of pairs per bucket stays well below the support threshold, most buckets in both tables are still infrequent; and since a pair must fall in a frequent bucket of \emph{both} tables to be counted, the combined filter can prune at least as aggressively as PCY's single larger table for the same memory budget.
+
+Finally, the notebook implements SON as a chunk-based algorithm motivated by scalability and parallelization. The dataset is split into \texttt{k\_chunks}~$=3$, each chunk is processed locally to generate frequent-pair candidates under a scaled threshold, and a final global pass counts only the union of those candidates across the whole dataset. This implementation reflects the theoretical idea that any globally frequent itemset must be frequent in at least one chunk, which makes SON suitable for larger or distributed data settings.
+
+\section{Scalability and Methodological Discussion}\label{sec:scalability}
+
+From a methodological perspective, the notebook reflects the assumptions that a frequent pair must be composed of frequent singleton items, and a frequent triple must have all frequent pairwise subsets.
+
+In terms of scalability, Apriori is the easiest baseline to understand but becomes expensive as the number of distinct items grows, especially when many candidate pairs must be counted in memory. The theory notes that pair counting is often the dominant memory bottleneck, which is why PCY, Multistage, and Multihash aim to reduce the candidate set by using hash buckets and bitmaps. Because algorithm cost in this model is measured by the number of passes over the basket file, it is also worth noting the pass counts: Apriori, PCY, and Multihash use two passes over the pairs, while Multistage uses three. SON addresses scalability from another angle by partitioning the dataset into chunks and then performing a global counting pass only on the merged candidate set, which also makes it directly compatible with distributed or MapReduce-style execution. Concretely, SON maps onto two MapReduce phases: in the first, each mapper finds the locally frequent itemsets of one chunk and the reducer takes the union of these into the global candidate set; in the second, each mapper counts the candidates over its portion of the baskets and the reducer sums these partial counts, keeping the itemsets whose total support reaches the global threshold.
+
+Replicability is strong in this project because the pipeline is explicit and deterministic: the dataset source is identified, the basket construction is specified from fixed columns, the support threshold is stated, and the algorithms are implemented step by step in notebook cells. The main practical limitation is that the experiments are run on a relatively small dataset of $1000$ baskets, so the scalability discussion is more algorithmic and qualitative than based on large-scale runtime benchmarking.
+
+\section{Experiments and Results}\label{sec:results}
+
+All implemented methods converge to the same meaningful frequent pairs under \texttt{min\_support}~$=5$, reported in Table~\ref{tab:pairs}. This agreement across Apriori, the triangular-matrix variant, PCY, Multistage, Multihash, and SON confirms that the optimized algorithms preserve correctness while changing only the candidate-pruning strategy. It also improves the clarity of the analysis, since the reader can immediately see that the different methods are comparable on output before being compared on scalability rationale.
+
+\begin{table}[tb]
+\caption{Frequent actor itemsets discovered by all methods at \texttt{min\_support}~$=5$.}\label{tab:pairs}
+\centering
+\begin{tabular}{@{}llc@{}}
+\toprule
+Itemset & Actors & Support \\
+\midrule
+Pair   & Daniel Radcliffe, Emma Watson  & 5 \\
+Pair   & Daniel Radcliffe, Rupert Grint & 6 \\
+Pair   & Emma Watson, Rupert Grint      & 5 \\
+Triple & Daniel Radcliffe, Emma Watson, Rupert Grint & 5 \\
+\botrule
+\end{tabular}
+\end{table}
+
+The triple-counting extension after PCY finds one frequent triple, (Daniel Radcliffe, Emma Watson, Rupert Grint) with support $5$. This result is intuitively plausible in the IMDb setting, because those three actors repeatedly co-occur in the same films, and it also validates the candidate-triple construction rule based on frequent pairs. It is a compact example of how frequent itemset mining moves from pair discovery to higher-order structure without exhaustively enumerating all possible triples.
+
+A useful interpretation of the experiments is that the dataset is sparse in a semantically meaningful way. Even though the encoded matrix has $2709$ possible actor items, only $79$ actors meet the support threshold of $5$, and only a very small number of frequent pairs and triples survive after pruning. This behavior matches the expectation that, with a sufficiently selective support threshold, truly frequent higher-order itemsets are rare and can be isolated efficiently by monotonic candidate reduction.
+
+
+
+\backmatter
+
+\section*{Declaration}
+
+I declare that this material, which I now submit for assessment, is entirely my own work and has not been taken from the work of others, save and to the extent that such work has been cited and acknowledged within the text of my work, and including any code produced using generative AI systems. I understand that plagiarism, collusion, and copying are grave and serious offences in the university and accept the penalties that would be imposed should I engage in plagiarism, collusion or copying. This assignment, or any part of it, has not been previously submitted by me or any other person for assessment on this or any other course of study.
+
+\bmhead{Code availability} The complete implementation is provided as a Google Colab notebook in the project repository: \url{https://github.com/b8niiii/MarketBasket}.
+
+
+
+\end{document}
