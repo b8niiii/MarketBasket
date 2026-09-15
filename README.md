@@ -1,18 +1,36 @@
-# Market Basket Analysis — IMDB Top 1000
+# Market Basket Analysis — IMDb Top 1000
 
-Project for the **Algorithms for massive data** module — Master in Data Science for Economics, Università degli Studi di Milano (a.y. 2025/26).
+Project for the **Algorithms for Massive Data** course in the MSc in Data Science for Economics at Università degli Studi di Milano (2025/26).
 
-The task (Project 2) is to find frequent itemsets via market-basket analysis on the
-[IMDB Top 1000 Movies and TV Shows](https://www.kaggle.com/datasets/harshitshankhdhar/imdb-dataset-of-top-1000-movies-and-tv-shows)
-dataset: each movie is treated as a *basket* and its actors (`Star1`–`Star4`) as *items*, looking for actors that frequently co-star together.
+The project treats each movie in the [IMDb Top 1000 Movies and TV Shows dataset](https://www.kaggle.com/datasets/harshitshankhdhar/imdb-dataset-of-top-1000-movies-and-tv-shows) as a basket and its four leading actors as items. The goal is to identify frequent co-starring patterns and compare scalable frequent-itemset algorithms.
+
+## Implemented algorithms
+
+- Apriori with triangular-matrix storage
+- PCY
+- Multistage
+- Multihash
+- SON
+- Frequent triples
 
 ## Contents
 
-- **`MarketBasketAnalysis_imdb.ipynb`** — the Colab notebook with the full implementation (A-Priori with triangular-matrix and triples storage, PCY, Multistage, Multihash, and SON).
-- **`report.pdf`** — the report describing the dataset, preprocessing, algorithms, scalability, and experimental results.
+- [MarketBasketAnalysis_imdb.ipynb](MarketBasketAnalysis_imdb.ipynb) — preprocessing, implementation and experiments
+- [report.pdf](sn-article-template/report.pdf) — methodology, scalability discussion and results
+- [report.tex](sn-article-template/report.tex) — report source
 
-## Running the notebook
+## Run in Google Colab
 
-Open the notebook in Google Colab and insert your own Kaggle API credentials in the
-download cell (`KAGGLE_USERNAME` / `KAGGLE_KEY`) to fetch the dataset.
+1. Open the notebook in Colab.
+2. Provide Kaggle credentials through Colab secrets or environment variables.
+3. Run the cells in order to download the dataset and reproduce the analysis.
 
+The notebook expects `KAGGLE_USERNAME` and `KAGGLE_KEY`. Never commit real credentials.
+
+## Reproducibility notes
+
+The dataset is downloaded from Kaggle rather than committed to this repository. Algorithm parameters and experiment settings are documented in the notebook and report. Results can vary with changes to the upstream dataset or execution environment.
+
+## Academic context
+
+This repository contains a course project. The emphasis is on implementing and comparing algorithms for frequent-itemset mining rather than providing a production recommendation system.
